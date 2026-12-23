@@ -30,4 +30,10 @@ t('LABELS と rulesFor の作業名が一致',()=>{for(const e of emps)for(let a
 t('履歴: 全年度の記録を保持(66歳は59〜65歳の記録あり)',()=>{const ages=[...new Set(TR.historyRecords(c).filter(r=>r.e.name==='橋本').map(r=>r.age))].sort();assert.deepEqual(ages,[59,60,61,62,63,64,65])});
 t('履歴: 新しい年度順・作業名あり',()=>{const h=TR.historyRecords(c);assert.ok(h.length>100);for(let i=1;i<h.length;i++)assert.ok(h[i-1].Y>=h[i].Y);assert.ok(h.every(r=>r.text&&r.text!==r.key))});
 t('履歴: 日付だけ保存(未チェック)の記録も残る',()=>{const c2=ctx(),e=by('山本'),id=`${e.no}:${e.birth.y+59}:snd`;c2.dates[id+'#0']='2026-12-01';const r=TR.historyRecords(c2).find(x=>x.id===id);assert.ok(r&&!r.ok&&r.date==='2026-12-01')});
+t('繰越した作業を完了しても当月は消えず(緑)、翌月に消える',()=>{const c2=ctx(),e=by('渡辺'),id=`${e.no}:${e.birth.y+60}:ctr`;c2.done[id]=today;
+  const x=TR.visibleTasks(c2,cur).all.find(v=>v.id===id);assert.ok(x&&x.ok&&x.carried&&!x.late);assert.ok(!TR.visibleTasks(c2,cur+1).all.find(v=>v.id===id))});
+t('返却締切も、最後の提出日を完了した月は残り翌月に消える',()=>{const c2=ctx(),e=by('佐藤'),b=`${e.no}:${e.birth.y+59}`;c2.done[b+':rcv2']=today;
+  const k=m=>TR.visibleTasks(c2,m).all.filter(v=>v.id.startsWith(b)).map(v=>v.r.key).sort().join();assert.equal(k(cur),'dl,rcv2');assert.equal(k(cur+1),'')});
+t('完了を取り消すと再び赤(繰越)に戻る',()=>{const c2=ctx(),e=by('渡辺'),id=`${e.no}:${e.birth.y+60}:ctr`;c2.done[id]=today;delete c2.done[id];assert.ok(TR.visibleTasks(c2,cur).all.find(v=>v.id===id).late)});
+t('提出確認に対象作業名が付く',()=>{assert.equal(TR.LABELS.chk,'提出確認(契約書)');assert.match(TR.LABELS.sel,/意思確認/)});
 console.log(`\n${ok}件のテストに成功`);

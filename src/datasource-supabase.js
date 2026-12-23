@@ -7,9 +7,9 @@ window.makeSupabaseDS=cfg=>{
     async listEmployees(){return(await get('employees?select=*&order=emp_no')).map(r=>{const[y,m,d]=r.birthday.split('-').map(Number);
       return{no:r.emp_no,name:r.name,factory:r.factory,cls:r.emp_class,shift:!!r.shift_contract,join:r.join_date,birth:{y,m,d}}})},
     async getAll(){const done={},dates={},choices={};
-      for(const r of await get('task_state?select=*')){if(r.done)done[r.task_id]='1';if(r.entered_date)dates[r.task_id+'#0']=r.entered_date;if(r.choice)choices[r.task_id]=r.choice}
+      for(const r of await get('task_state?select=*')){if(r.done)done[r.task_id]=r.done_at||'1';if(r.entered_date)dates[r.task_id+'#0']=r.entered_date;if(r.choice)choices[r.task_id]=r.choice}
       return{done,dates,choices}},
-    setDone:(id,v)=>up(id,{done:!!v}),setDate:(k,v)=>up(k.slice(0,-2),{entered_date:v||null}),setChoice:(id,v)=>up(id,{choice:v||null}),
+    setDone:(id,v,day)=>up(id,{done:!!v,done_at:v?(day||null):null}),setDate:(k,v)=>up(k.slice(0,-2),{entered_date:v||null}),setChoice:(id,v)=>up(id,{choice:v||null}),
     reset:null
   };
 };

@@ -12,7 +12,7 @@ function localDS(){
   try{emps=JSON.parse(localStorage.getItem('tn_emps')||'null')}catch(e){}
   if(!emps)seed();   // 初回のみ仮データを投入(以降は全年度のデータを保持。リセットで初期化)
   return{async listEmployees(){return emps},async getAll(){return{done:rd('done'),dates:rd('dates'),choices:rd('choices')}},
-    async setDone(id,v){put('done',id,v?'1':'')},async setDate(k,v){put('dates',k,v)},async setChoice(id,v){put('choices',id,v)},
+    async setDone(id,v,day){put('done',id,v?(day||'1'):'')},async setDate(k,v){put('dates',k,v)},async setChoice(id,v){put('choices',id,v)},
     async reset(){seed()}};
 }
 const DS=CFG.mode==='supabase'?window.makeSupabaseDS(CFG):localDS();
@@ -30,10 +30,10 @@ function render(){
   if(!shown.length){$('list').innerHTML='<div class="empty">該当するタスクはありません</div>';return}
   const rows=[...g.values()].map(ts=>{
     const e=ts[0].e,a=ts[0].a,cl=[59,60,64,69].includes(a)?` a${a}`:'';
-    const ec=`<td class="ec" rowspan="${ts.length}">`+(`<b>${e.name}</b> <span class="age${cl}">${a}歳</span><div class="m">No.${e.no}<br>${e.factory} ・ ${e.cls}<br>誕生日 ${e.birth.m}/${e.birth.d}<br>入社日 ${e.join}${e.shift?'<br><span class="tag">1か月ずれ</span>':''}${rt[e.no]!==undefined?`<br><span class="tag p">退職予定 ${lab(rt[e.no])}</span>`:''}</div>`)+'</td>';
+    const ec=`<td class="ec" rowspan="${ts.length}">`+(`<b>${e.name}</b> <span class="age${cl}">${a}歳</span><div class="m">No.${e.no}<br>${e.factory} ・ ${e.cls}<br>誕生日 ${e.birth.y}年${e.birth.m}月${e.birth.d}日<br>入社日 ${e.join}${e.shift?'<br><span class="tag">1か月ずれ</span>':''}${rt[e.no]!==undefined?`<br><span class="tag p">退職予定 ${lab(rt[e.no])}</span>`:''}</div>`)+'</td>';
     return ts.map((t,i)=>{
       const key=t.id+'#0',has=!!S.dates[key],v=S.dates[key]||dflt(t,c),ch=S.choices[t.id]||'',isRed=!t.ok&&(t.late||t.over);
-      const tags=(t.late?`<span class="tag l">⚠ ${lab(t.idx)}分から繰越</span>`:'')+(t.over?`<span class="tag l">⚠ 返却締切 ${t.over} 超過</span>`:'')+(t.pend?'<span class="tag p">提出待ち</span>':'');
+      const tags=(t.carried&&t.ok?`<span class="tag">${lab(t.idx)}分から繰越(完了)</span>`:'')+(t.late?`<span class="tag l">⚠ ${lab(t.idx)}分から繰越</span>`:'')+(t.over?`<span class="tag l">⚠ 返却締切 ${t.over} 超過</span>`:'')+(t.pend?'<span class="tag p">提出待ち</span>':'');
       const sel=t.r.sel?`<select data-sel="${t.id}"><option value="">選択</option><option value="OK"${ch==='OK'?' selected':''}>OK</option><option value="退職"${ch==='退職'?' selected':''}>退職予定</option></select>`:'';
       return`<tr class="${t.ok?'done':'todo'}${isRed?' late':''}${i?'':' first'}">${i?'':ec}
         <td class="c"><input type="checkbox" data-id="${t.id}" ${t.ok?'checked':''}></td>
@@ -47,9 +47,9 @@ const dateInput=id=>document.querySelector(`[data-date="${id}#0"]`);
 $('list').addEventListener('change',async ev=>{
   const T=ev.target;
   try{
-    if(T.dataset.date){const id=T.dataset.date.slice(0,-2);await DS.setDate(T.dataset.date,T.value);await DS.setDone(id,!!T.value)}
-    else if(T.dataset.sel){const id=T.dataset.sel,inp=dateInput(id);await DS.setChoice(id,T.value);if(T.value&&inp.value)await DS.setDate(id+'#0',inp.value);await DS.setDone(id,!!T.value)}
-    else if(T.dataset.id){const id=T.dataset.id,inp=dateInput(id);if(T.checked&&inp.value)await DS.setDate(id+'#0',inp.value);await DS.setDone(id,T.checked)}
+    if(T.dataset.date){const id=T.dataset.date.slice(0,-2);await DS.setDate(T.dataset.date,T.value);await DS.setDone(id,!!T.value,TODAY)}
+    else if(T.dataset.sel){const id=T.dataset.sel,inp=dateInput(id);await DS.setChoice(id,T.value);if(T.value&&inp.value)await DS.setDate(id+'#0',inp.value);await DS.setDone(id,!!T.value,TODAY)}
+    else if(T.dataset.id){const id=T.dataset.id,inp=dateInput(id);if(T.checked&&inp.value)await DS.setDate(id+'#0',inp.value);await DS.setDone(id,T.checked,TODAY)}
     else return;
   }catch(e){alert('保存エラー: '+e.message)}
   await reload();
@@ -59,8 +59,8 @@ $('flt').onclick=ev=>{const f=ev.target.dataset.f;if(!f)return;flt=f;document.qu
 if(DS.reset)$('reset').onclick=async()=>{await DS.reset();await reload()};else $('reset').style.display='none';
 if(CFG.mode==='supabase')$('modeTag').textContent='共有DB(Supabase)';
 /* ===== 履歴(全年度)+ Excel出力 ===== */
-const HF={year:'all',q:'',st:'all'},H=['対象年','誕生月','社員No','氏名','工場','社員区分','年齢','作業','状態','日付','選択'];
-const toRow=r=>({'対象年':r.Y,'誕生月':r.e.birth.m+'月','社員No':r.e.no,'氏名':r.e.name,'工場':r.e.factory,'社員区分':r.e.cls,'年齢':r.age,'作業':r.text,'状態':r.ok?'完了':'未完了','日付':r.date,'選択':r.choice==='退職'?'退職予定':r.choice});
+const HF={year:'all',q:'',st:'all'},H=['対象年','誕生日','社員No','氏名','工場','社員区分','年齢','作業','状態','日付','選択'];
+const toRow=r=>({'対象年':r.Y,'誕生日':`${r.e.birth.y}/${r.e.birth.m}/${r.e.birth.d}`,'社員No':r.e.no,'氏名':r.e.name,'工場':r.e.factory,'社員区分':r.e.cls,'年齢':r.age,'作業':r.text,'状態':r.ok?'完了':'未完了','日付':r.date,'選択':r.choice==='退職'?'退職予定':r.choice});
 const allHist=()=>TR.historyRecords({emps,today:TODAY,...S});
 const histRows=()=>allHist().filter(r=>(HF.year==='all'||r.Y==HF.year)&&(HF.st==='all'||(HF.st==='done')===r.ok)&&(!HF.q||(r.e.name+r.e.no).includes(HF.q)));
 function renderHistTable(){
